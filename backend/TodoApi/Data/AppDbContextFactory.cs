@@ -10,11 +10,11 @@ public class AppDbContextFactory : IDesignTimeDbContextFactory<AppDbContext>
 {
     public AppDbContext CreateDbContext(string[] args)
     {
-        var conn = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
-                   ?? "Host=localhost;Port=5432;Database=todoapp;Username=postgres;Password=postgres";
+        var rawConn = Environment.GetEnvironmentVariable("ConnectionStrings__DefaultConnection")
+                      ?? "Host=localhost;Port=5432;Database=todoapp;Username=postgres;Password=postgres";
 
         var optionsBuilder = new DbContextOptionsBuilder<AppDbContext>();
-        optionsBuilder.UseNpgsql(conn);
+        optionsBuilder.UseNpgsql(ConnectionStringHelper.NormalizeForNpgsql(rawConn));
         return new AppDbContext(optionsBuilder.Options);
     }
 }

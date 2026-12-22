@@ -74,11 +74,11 @@ cd frontend && npm run build
 
 ### Bước 1: Tạo Database trên Neon PostgreSQL (Free)
 1. Vào [neon.tech](https://neon.tech) → tạo tài khoản (không cần thẻ tín dụng) → tạo project `todo-app`.
-2. Chọn **Connection Details** → lấy thông tin `Host`, `Database`, `Username`, `Password` rồi ghép thành chuỗi cho **Npgsql (.NET)**:
+2. Chọn **Connect** → copy thẳng connection string dạng `postgresql://...` (backend đã tự chuyển đổi URI sang chuẩn **Npgsql** qua `ConnectionStringHelper`, bao gồm `sslmode=require` và `channel_binding=require`!):
    ```text
-   Host=<ep-xxxx.neon.tech>;Port=5432;Database=neondb;Username=<user>;Password=<pass>;SSL Mode=Require;Trust Server Certificate=true
+   postgresql://<user>:<password>@<ep-xxxx.neon.tech>/neondb?sslmode=require&channel_binding=require
    ```
-   *(Lưu ý: đừng commit chuỗi này vào Git!)*
+   *(Lưu ý: đừng bao giờ commit chuỗi thật có mật khẩu vào Git! Nếu lỡ dán lên chat/code công khai hãy reset mật khẩu trong Neon Console.)*
 
 ### Bước 2: Đẩy code lên GitHub
 Tạo 1 repository GitHub cho `todo-app` và push toàn bộ code lên nhánh `main`.

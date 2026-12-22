@@ -19,13 +19,14 @@ builder.Services.AddControllers();
 builder.Services.AddProblemDetails();
 builder.Services.AddOpenApi();
 
-// Database (PostgreSQL / Neon)
+// Database (PostgreSQL / Neon) — accepts both ADO.NET format and postgresql:// URI
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection");
 builder.Services.AddDbContext<AppDbContext>(options =>
 {
     if (!string.IsNullOrWhiteSpace(connectionString))
     {
-        options.UseNpgsql(connectionString, npgsql =>
+        var normalized = ConnectionStringHelper.NormalizeForNpgsql(connectionString);
+        options.UseNpgsql(normalized, npgsql =>
             npgsql.EnableRetryOnFailure(maxRetryCount: 3, maxRetryDelay: TimeSpan.FromSeconds(5), errorCodesToAdd: null));
     }
 });
