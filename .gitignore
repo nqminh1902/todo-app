@@ -1,0 +1,41 @@
+# Environment & Secrets
+.env
+.env.*
+!.env.example
+*.local
+appsettings.Development.local.json
+appsettings.Production.local.json
+secrets.json
+*service-account*.json
+firebase-adminsdk-*.json
+
+# Node / Vue / Vite
+node_modules/
+dist/
+dist-ssr/
+coverage/
+*.log
+npm-debug.log*
+pnpm-debug.log*
+yarn-error.log*
+
+# .NET / ASP.NET Core
+bin/
+obj/
+*.user
+*.suo
+*.cache
+.vs/
+TestResults/
+publish/
+
+# Docker
+docker-compose.override.yml
+
+# OS & Editors
+.DS_Store
+Thumbs.db
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+.idea/
