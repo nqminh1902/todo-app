@@ -18,7 +18,7 @@ todo-app/
 │   │   └── Dockerfile           # Multi-stage build, chạy bằng non-root user
 │   └── TodoApi.Tests/           # xUnit integration tests (Auth, CRUD, Ownership)
 ├── frontend/                    # Vue 3 + Vite + TypeScript + Pinia + Tailwind v4
-│   ├── public/_redirects        # SPA rewrite cho Cloudflare Pages / Netlify
+│   ├── wrangler.jsonc           # Cấu hình Cloudflare Workers Static Assets (SPA routing)
 │   └── vercel.json              # SPA rewrite cho Vercel
 ├── docker-compose.yml           # Chạy Postgres 16 + Backend container ở local
 ├── .env.example                 # Mẫu biến môi trường (KHÔNG commit .env thật)
@@ -111,7 +111,7 @@ Tạo 1 repository GitHub cho `todo-app` và push toàn bộ code lên nhánh `m
    - **Output Directory:** `dist`
 3. Thêm biến môi trường:
    - `VITE_API_BASE_URL` = `https://todo-api-xxxx.onrender.com` *(không có dấu `/` ở cuối)*
-4. Deploy xong bạn sẽ có URL kiểu `https://todoflow-xxxx.vercel.app` (file `vercel.json` và `public/_redirects` đã cấu hình sẵn SPA rewrite nên bấm F5 không bị 404).
+4. Deploy xong bạn sẽ có URL kiểu `https://todoflow-xxxx.vercel.app` (file `wrangler.jsonc` cho Cloudflare Workers và `vercel.json` cho Vercel đã cấu hình sẵn SPA rewrite nên bấm F5 không bị 404).
 
 ### Bước 5: Cập nhật CORS trên Render
 Quay lại **Render → Environment Variables**, sửa:
