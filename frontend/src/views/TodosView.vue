@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
-import { useRouter } from 'vue-router'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import {
   AlertCircle,
   CheckSquare,
@@ -11,32 +11,74 @@ import {
   Search,
   X,
 } from 'lucide-vue-next'
+import NotificationBell from '../components/NotificationBell.vue'
 import TodoFormModal from '../components/TodoFormModal.vue'
 import TodoItemCard from '../components/TodoItemCard.vue'
 import { useAuthStore } from '../stores/auth'
+import { useNotificationsStore } from '../stores/notifications'
 import { useTodosStore } from '../stores/todos'
 import type { CreateTodoPayload, TodoItem, TodoStatusFilter, UpdateTodoPayload } from '../types'
 
+const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 const todos = useTodosStore()
+const notifications = useNotificationsStore()
 
 const modalOpen = ref(false)
 const editingTodo = ref<TodoItem | null>(null)
 const modalSubmitting = ref(false)
 const modalError = ref<string | null>(null)
+const highlightedTodoId = ref<string | null>(null)
 
 let searchTimer: ReturnType<typeof setTimeout> | null = null
+let highlightTimer: ReturnType<typeof setTimeout> | null = null
 
-onMounted(() => {
-  todos.fetchTodos()
+async function focusAndHighlightTodo(todoId: string) {
+  highlightedTodoId.value = todoId
+  if (highlightTimer) clearTimeout(highlightTimer)
+  highlightTimer = setTimeout(() => {
+    highlightedTodoId.value = null
+  }, 3500)
+
+  await nextTick()
+  const el = document.getElementById(`todo-${todoId}`)
+  if (el) {
+    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+  }
+}
+
+onMounted(async () => {
+  await todos.fetchTodos()
+  void notifications.init()
+
+  const highlightParam = typeof route.query.highlight === 'string' ? route.query.highlight : null
+  if (highlightParam) {
+    void focusAndHighlightTodo(highlightParam)
+  }
 })
+
+onBeforeUnmount(() => {
+  notifications.stopPolling()
+  if (searchTimer) clearTimeout(searchTimer)
+  if (highlightTimer) clearTimeout(highlightTimer)
+})
+
+watch(
+  () => route.query.highlight,
+  (val) => {
+    if (typeof val === 'string' && val) {
+      void focusAndHighlightTodo(val)
+    }
+  },
+)
 
 watch(
   () => auth.isAuthenticated,
   (isAuth) => {
     if (!isAuth) {
       todos.clear()
+      notifications.clear()
       router.push({ name: 'login' })
     }
   },
@@ -109,6 +151,8 @@ function handleClearFilters() {
 }
 
 async function handleLogout() {
+  await notifications.disablePush(true)
+  notifications.clear()
   todos.clear()
   auth.logout()
   await router.push({ name: 'login' })
@@ -136,14 +180,18 @@ const statusTabs: { value: TodoStatusFilter; label: string }[] = [
           </div>
         </div>
 
-        <button
-          type="button"
-          class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
-          @click="handleLogout"
-        >
-          <LogOut class="h-4 w-4" />
-          <span class="hidden sm:inline">Đăng xuất</span>
-        </button>
+        <div class="flex items-center gap-2">
+          <NotificationBell @select-todo="focusAndHighlightTodo" />
+
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 rounded-xl border border-slate-200 px-3 py-1.5 text-sm font-medium text-slate-700 transition hover:bg-slate-50"
+            @click="handleLogout"
+          >
+            <LogOut class="h-4 w-4" />
+            <span class="hidden sm:inline">Đăng xuất</span>
+          </button>
+        </div>
       </div>
     </header>
 
@@ -302,6 +350,7 @@ const statusTabs: { value: TodoStatusFilter; label: string }[] = [
           :key="item.id"
           :todo="item"
           :busy="todos.mutatingId === item.id"
+          :highlighted="highlightedTodoId === item.id"
           @toggle="todos.toggleTodo"
           @edit="openEditModal"
           @delete="todos.deleteTodo"

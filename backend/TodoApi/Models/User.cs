@@ -9,4 +9,6 @@ public class User
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public ICollection<TodoItem> Todos { get; set; } = [];
+    public ICollection<UserPushSubscription> PushSubscriptions { get; set; } = [];
+    public ICollection<NotificationLog> Notifications { get; set; } = [];
 }

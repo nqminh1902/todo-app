@@ -118,8 +118,12 @@ Tạo 1 repository GitHub cho `todo-app` và push toàn bộ code lên nhánh `m
    | `Jwt__Key` | *(chuỗi ngẫu nhiên >= 32 ký tự, ví dụ chạy `openssl rand -base64 48`)* |
    | `Jwt__Issuer` | `TodoApi` |
    | `Jwt__Audience` | `TodoApp` |
-   | `Database__AutoMigrate` | `true` *(tự tạo bảng `users`, `todos` khi khởi động)* |
+   | `Database__AutoMigrate` | `true` *(tự tạo/cập nhật bảng `users`, `todos`, `todo_reminders`, `push_subscriptions`, `notification_logs`)* |
    | `Cors__AllowedOrigins` | `http://localhost:5173` *(cập nhật lại URL FE thật ở Bước 5)* |
+   | `WebPush__Subject` | `mailto:your-email@example.com` *(hoặc URL HTTPS của app; không có dấu `<>` hay khoảng trắng)* |
+   | `WebPush__PublicKey` | *(VAPID Public Key sinh từ `npx web-push generate-vapid-keys`)* |
+   | `WebPush__PrivateKey` | *(VAPID Private Key sinh từ `npx web-push generate-vapid-keys` — giữ bí mật)* |
+   | `Notifications__CronSecret` | *(chuỗi bí mật ngẫu nhiên, vd `openssl rand -hex 32`)* |
 4. Bấm **Create Web Service**. Đợi build xong bạn sẽ có URL kiểu `https://todo-api-xxxx.onrender.com`.
 5. Mở `https://todo-api-xxxx.onrender.com/health` để kiểm tra.
 
@@ -138,15 +142,29 @@ Quay lại **Render → Environment Variables**, sửa:
 - `Cors__AllowedOrigins` = `https://todoflow-xxxx.vercel.app` *(đúng URL FE của bạn)*
 → Render tự restart. Mở app, đăng ký tài khoản mới và trải nghiệm app Production thật!
 
-> **Lưu ý gói Free của Render:** Nếu không có request trong 15 phút, server sẽ ngủ; request đầu tiên khi mở lại app sẽ mất ~30–50 giây để đánh thức.
+### Bước 6: Kích hoạt Web Push & Cron nhắc việc (cho gói Render Free)
+1. **Sinh cặp khóa VAPID (1 lần duy nhất):**
+   ```bash
+   npx web-push generate-vapid-keys
+   ```
+   Điền `Public Key`, `Private Key` và `Subject` (`mailto:you@example.com`) vào biến môi trường của Backend (local: `backend/TodoApi/.env` hoặc `.env`; Production: Render Environment Variables).
+2. **Thiết lập Cron miễn phí để không bỏ lỡ thông báo khi Render Free ngủ:**
+   Tạo 1 Cron Job miễn phí trên [cron-job.org](https://cron-job.org) (hoặc Cloudflare Workers Cron Trigger) chạy mỗi **1–5 phút**:
+   - **Method:** `POST`
+   - **URL:** `https://todo-api-xxxx.onrender.com/api/internal/notifications/dispatch`
+   - **Header:** `X-Cron-Secret: <giá-trị-Notifications__CronSecret>`
+3. **Bật trên trình duyệt:** Đăng nhập ứng dụng → bấm biểu tượng **Chuông** ở góc trên bên phải → bấm **Bật thông báo đẩy** → bấm **Gửi thử** để xác nhận OS hiện thông báo. *(Trên iOS Safari cần chọn **Thêm vào màn hình chính / Add to Home Screen** trước khi bật Web Push.)*
+
+> **Lưu ý gói Free của Render:** Nếu không có request trong 15 phút, server sẽ ngủ; khi có Cron Job gọi `/api/internal/notifications/dispatch` định kỳ, lịch nhắc sẽ tự động được đánh thức và bắn Web Push đúng hạn.
 
 ---
 
 ## 4. Điểm bảo mật đã tích hợp sẵn
 - Mật khẩu băm bằng **BCrypt** (`workFactor: 11`), không lưu plaintext.
 - Email tự động chuẩn hóa chữ thường (`Trim().ToLowerInvariant()`), chặn trùng lặp (`409 Conflict`).
-- Todo luôn lọc theo `UserId` lấy từ **JWT Claims** (User A không thể xem/sửa/xóa todo của User B — đã có test tự động kiểm chứng).
+- Todo, lịch nhắc và thông báo luôn lọc theo `UserId` lấy từ **JWT Claims** (User A không thể xem/sửa/xóa dữ liệu của User B — đã có test tự động kiểm chứng).
+- Endpoint Cron `/api/internal/notifications/dispatch` bảo vệ bằng header `X-Cron-Secret` so sánh hằng thời gian (`CryptographicOperations.FixedTimeEquals`), tự trả `503` nếu chưa cấu hình secret.
 - Từ chối khởi động nếu thiếu `Jwt__Key` hoặc key ngắn hơn 32 byte.
 - **CORS** theo danh sách domain cho phép (`Cors__AllowedOrigins`), không mở `AllowAnyOrigin()`.
 - Docker container chạy bằng **non-root user** (`USER $APP_UID`).
-- Không có mật khẩu hay key production nào được lưu trong Git.
+- Không có mật khẩu, VAPID private key hay secret production nào được lưu trong Git.

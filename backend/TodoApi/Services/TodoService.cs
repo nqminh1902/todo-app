@@ -15,11 +15,17 @@ public interface ITodoService
     Task<bool> DeleteAsync(Guid userId, Guid todoId, CancellationToken ct = default);
 }
 
-public class TodoService(AppDbContext db) : ITodoService
+public class TodoService(
+    AppDbContext db,
+    IReminderScheduleCalculator scheduleCalculator,
+    TimeProvider timeProvider) : ITodoService
 {
     public async Task<IReadOnlyList<TodoResponse>> ListAsync(Guid userId, TodoQueryParams query, CancellationToken ct = default)
     {
-        var q = db.Todos.AsNoTracking().Where(t => t.UserId == userId);
+        var q = db.Todos
+            .AsNoTracking()
+            .Include(t => t.Reminders)
+            .Where(t => t.UserId == userId);
 
         if (!string.IsNullOrWhiteSpace(query.Status))
         {
@@ -48,18 +54,19 @@ public class TodoService(AppDbContext db) : ITodoService
                 || (t.Description != null && t.Description.ToLower().Contains(keyword)));
         }
 
-        var items = await q
+        var entities = await q
             .OrderBy(t => t.IsCompleted)
             .ThenByDescending(t => t.CreatedAt)
-            .Select(t => ToResponse(t))
             .ToListAsync(ct);
 
-        return items;
+        return entities.Select(ToResponse).ToList();
     }
 
     public async Task<TodoResponse?> GetByIdAsync(Guid userId, Guid todoId, CancellationToken ct = default)
     {
-        var item = await db.Todos.AsNoTracking()
+        var item = await db.Todos
+            .AsNoTracking()
+            .Include(t => t.Reminders)
             .FirstOrDefaultAsync(t => t.Id == todoId && t.UserId == userId, ct);
 
         return item is null ? null : ToResponse(item);
@@ -79,7 +86,14 @@ public class TodoService(AppDbContext db) : ITodoService
             return (null, "Tiêu đề công việc không được để trống.");
         }
 
-        var now = DateTimeOffset.UtcNow;
+        var dueDateUtc = request.DueDate?.ToUniversalTime();
+        var (normalizedReminders, reminderError) = ValidateReminders(request.Reminders, dueDateUtc);
+        if (reminderError is not null)
+        {
+            return (null, reminderError);
+        }
+
+        var now = timeProvider.GetUtcNow();
         var item = new TodoItem
         {
             Id = Guid.NewGuid(),
@@ -88,10 +102,16 @@ public class TodoService(AppDbContext db) : ITodoService
             Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim(),
             IsCompleted = false,
             Priority = priority,
-            DueDate = request.DueDate?.ToUniversalTime(),
+            DueDate = dueDateUtc,
             CreatedAt = now,
             UpdatedAt = now
         };
+
+        foreach (var spec in normalizedReminders)
+        {
+            var reminder = BuildReminderEntity(item.Id, userId, spec, dueDateUtc, now);
+            item.Reminders.Add(reminder);
+        }
 
         db.Todos.Add(item);
         await db.SaveChangesAsync(ct);
@@ -106,6 +126,7 @@ public class TodoService(AppDbContext db) : ITodoService
         CancellationToken ct = default)
     {
         var item = await db.Todos
+            .Include(t => t.Reminders)
             .FirstOrDefaultAsync(t => t.Id == todoId && t.UserId == userId, ct);
 
         if (item is null)
@@ -125,12 +146,58 @@ public class TodoService(AppDbContext db) : ITodoService
             return (null, "Tiêu đề công việc không được để trống.", false);
         }
 
+        var dueDateUtc = request.DueDate?.ToUniversalTime();
+        var dueDateChanged = item.DueDate != dueDateUtc;
+        var wasCompleted = item.IsCompleted;
+        var now = timeProvider.GetUtcNow();
+
+        if (request.Reminders is not null)
+        {
+            var (normalizedReminders, reminderError) = ValidateReminders(request.Reminders, dueDateUtc);
+            if (reminderError is not null)
+            {
+                return (null, reminderError, false);
+            }
+
+            if (item.Reminders.Count > 0)
+            {
+                db.TodoReminders.RemoveRange(item.Reminders);
+                item.Reminders.Clear();
+            }
+
+            foreach (var spec in normalizedReminders)
+            {
+                var reminder = BuildReminderEntity(item.Id, userId, spec, dueDateUtc, now);
+                if (request.IsCompleted)
+                {
+                    reminder.NextFireAt = null;
+                }
+                db.TodoReminders.Add(reminder);
+                item.Reminders.Add(reminder);
+            }
+        }
+        else if (dueDateChanged || (wasCompleted && !request.IsCompleted))
+        {
+            foreach (var reminder in item.Reminders)
+            {
+                if (dueDateChanged && reminder.Type == ReminderTypes.BeforeDue)
+                {
+                    reminder.LastFiredAt = null;
+                }
+
+                reminder.NextFireAt = request.IsCompleted
+                    ? null
+                    : scheduleCalculator.ComputeNextFireAtUtc(reminder, dueDateUtc, now);
+                reminder.UpdatedAt = now;
+            }
+        }
+
         item.Title = title;
         item.Description = string.IsNullOrWhiteSpace(request.Description) ? null : request.Description.Trim();
         item.IsCompleted = request.IsCompleted;
         item.Priority = priority;
-        item.DueDate = request.DueDate?.ToUniversalTime();
-        item.UpdatedAt = DateTimeOffset.UtcNow;
+        item.DueDate = dueDateUtc;
+        item.UpdatedAt = now;
 
         await db.SaveChangesAsync(ct);
         return (ToResponse(item), null, false);
@@ -139,6 +206,7 @@ public class TodoService(AppDbContext db) : ITodoService
     public async Task<TodoResponse?> ToggleAsync(Guid userId, Guid todoId, CancellationToken ct = default)
     {
         var item = await db.Todos
+            .Include(t => t.Reminders)
             .FirstOrDefaultAsync(t => t.Id == todoId && t.UserId == userId, ct);
 
         if (item is null)
@@ -146,10 +214,19 @@ public class TodoService(AppDbContext db) : ITodoService
             return null;
         }
 
+        var now = timeProvider.GetUtcNow();
         item.IsCompleted = !item.IsCompleted;
-        item.UpdatedAt = DateTimeOffset.UtcNow;
-        await db.SaveChangesAsync(ct);
+        item.UpdatedAt = now;
 
+        foreach (var reminder in item.Reminders)
+        {
+            reminder.NextFireAt = item.IsCompleted
+                ? null
+                : scheduleCalculator.ComputeNextFireAtUtc(reminder, item.DueDate, now);
+            reminder.UpdatedAt = now;
+        }
+
+        await db.SaveChangesAsync(ct);
         return ToResponse(item);
     }
 
@@ -168,7 +245,63 @@ public class TodoService(AppDbContext db) : ITodoService
         return true;
     }
 
-    private static TodoResponse ToResponse(TodoItem item) =>
+    private (List<NormalizedReminderSpec> Specs, string? Error) ValidateReminders(
+        IReadOnlyList<TodoReminderInput>? inputs,
+        DateTimeOffset? dueDateUtc)
+    {
+        var specs = new List<NormalizedReminderSpec>();
+        if (inputs is null || inputs.Count == 0)
+        {
+            return (specs, null);
+        }
+
+        if (inputs.Count > ReminderScheduleCalculator.MaxRemindersPerTodo)
+        {
+            return ([], $"Mỗi công việc chỉ hỗ trợ tối đa {ReminderScheduleCalculator.MaxRemindersPerTodo} lịch nhắc.");
+        }
+
+        foreach (var input in inputs)
+        {
+            var (spec, error) = scheduleCalculator.ValidateAndNormalize(input, dueDateUtc);
+            if (error is not null || spec is null)
+            {
+                return ([], error ?? "Cấu hình lịch nhắc không hợp lệ.");
+            }
+
+            specs.Add(spec);
+        }
+
+        return (specs, null);
+    }
+
+    private TodoReminder BuildReminderEntity(
+        Guid todoId,
+        Guid userId,
+        NormalizedReminderSpec spec,
+        DateTimeOffset? dueDateUtc,
+        DateTimeOffset now)
+    {
+        var reminder = new TodoReminder
+        {
+            Id = Guid.NewGuid(),
+            TodoId = todoId,
+            UserId = userId,
+            Type = spec.Type,
+            OffsetMinutes = spec.OffsetMinutes,
+            TimeOfDay = spec.TimeOfDay,
+            DaysOfWeek = spec.DaysOfWeekCsv,
+            CustomFireAt = spec.CustomFireAtUtc,
+            TimeZone = spec.TimeZone,
+            IsEnabled = spec.IsEnabled,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
+        reminder.NextFireAt = scheduleCalculator.ComputeNextFireAtUtc(reminder, dueDateUtc, now);
+        return reminder;
+    }
+
+    private TodoResponse ToResponse(TodoItem item) =>
         new(
             item.Id,
             item.Title,
@@ -177,6 +310,20 @@ public class TodoService(AppDbContext db) : ITodoService
             item.Priority,
             item.DueDate,
             item.CreatedAt,
-            item.UpdatedAt
+            item.UpdatedAt,
+            item.Reminders
+                .OrderBy(r => r.CreatedAt)
+                .Select(r => new TodoReminderResponse(
+                    r.Id,
+                    r.Type,
+                    r.OffsetMinutes,
+                    r.TimeOfDay,
+                    scheduleCalculator.ParseDaysOfWeek(r.DaysOfWeek),
+                    r.CustomFireAt,
+                    r.TimeZone,
+                    r.IsEnabled,
+                    r.NextFireAt,
+                    r.LastFiredAt))
+                .ToList()
         );
 }

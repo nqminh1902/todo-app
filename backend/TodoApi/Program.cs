@@ -1,4 +1,5 @@
 using System.Text;
+using Lib.Net.Http.WebPush;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
@@ -95,6 +96,15 @@ builder.Services.AddCors(options =>
 });
 
 // Application services
+builder.Services.AddSingleton(TimeProvider.System);
+builder.Services.Configure<WebPushOptions>(builder.Configuration.GetSection(WebPushOptions.SectionName));
+builder.Services.Configure<NotificationSchedulerOptions>(builder.Configuration.GetSection(NotificationSchedulerOptions.SectionName));
+builder.Services.AddHttpClient<PushServiceClient>();
+builder.Services.AddScoped<IWebPushSender, WebPushSender>();
+builder.Services.AddSingleton<IReminderScheduleCalculator, ReminderScheduleCalculator>();
+builder.Services.AddSingleton<INotificationDispatcher, NotificationDispatcher>();
+builder.Services.AddHostedService<ReminderBackgroundService>();
+
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<ITodoService, TodoService>();

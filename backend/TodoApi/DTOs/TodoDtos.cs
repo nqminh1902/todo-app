@@ -6,7 +6,8 @@ public record CreateTodoRequest(
     [Required, MinLength(1), MaxLength(200)] string Title,
     [MaxLength(2000)] string? Description,
     string? Priority,
-    DateTimeOffset? DueDate
+    DateTimeOffset? DueDate,
+    IReadOnlyList<TodoReminderInput>? Reminders = null
 );
 
 public record UpdateTodoRequest(
@@ -14,7 +15,8 @@ public record UpdateTodoRequest(
     [MaxLength(2000)] string? Description,
     bool IsCompleted,
     string? Priority,
-    DateTimeOffset? DueDate
+    DateTimeOffset? DueDate,
+    IReadOnlyList<TodoReminderInput>? Reminders = null
 );
 
 public record TodoResponse(
@@ -25,7 +27,8 @@ public record TodoResponse(
     string Priority,
     DateTimeOffset? DueDate,
     DateTimeOffset CreatedAt,
-    DateTimeOffset UpdatedAt
+    DateTimeOffset UpdatedAt,
+    IReadOnlyList<TodoReminderResponse> Reminders
 );
 
 public record TodoQueryParams(
