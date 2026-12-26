@@ -3,15 +3,15 @@ services:
     image: postgres:16-alpine
     container_name: todoapp-postgres
     environment:
-      POSTGRES_DB: todoapp
-      POSTGRES_USER: postgres
+      POSTGRES_DB: ${POSTGRES_DB:-todoapp}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
     ports:
-      - "5432:5432"
+      - "${POSTGRES_PORT:-5432}:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d todoapp"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-postgres} -d ${POSTGRES_DB:-todoapp}"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -25,16 +25,28 @@ services:
       postgres:
         condition: service_healthy
     environment:
-      ASPNETCORE_ENVIRONMENT: Production
+      ASPNETCORE_ENVIRONMENT: ${ASPNETCORE_ENVIRONMENT:-Development}
       PORT: "8080"
-      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=todoapp;Username=postgres;Password=${POSTGRES_PASSWORD:-postgres}
+      ConnectionStrings__DefaultConnection: Host=postgres;Port=5432;Database=${POSTGRES_DB:-todoapp};Username=${POSTGRES_USER:-postgres};Password=${POSTGRES_PASSWORD:-postgres}
       Jwt__Key: ${JWT_KEY:-local-docker-dev-jwt-key-change-in-production-32bytes!}
       Jwt__Issuer: TodoApi
       Jwt__Audience: TodoApp
-      Cors__AllowedOrigins: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173}
-      Database__AutoMigrate: "true"
+      Cors__AllowedOrigins: ${CORS_ALLOWED_ORIGINS:-http://localhost:5173,http://127.0.0.1:5173,http://localhost:4173}
+      Database__AutoMigrate: ${Database__AutoMigrate:-true}
     ports:
-      - "5080:8080"
+      - "${BACKEND_PORT:-5080}:8080"
+
+  frontend:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ""
+    container_name: todoapp-web
+    depends_on:
+      - backend
+    ports:
+      - "${FRONTEND_PORT:-5173}:80"
 
 volumes:
   pgdata:

@@ -2,10 +2,21 @@ using System.Text;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.IdentityModel.Tokens;
+using TodoApi.Configuration;
 using TodoApi.Data;
 using TodoApi.Services;
 
 var builder = WebApplication.CreateBuilder(args);
+
+if (builder.Environment.IsDevelopment())
+{
+    DotEnvLoader.LoadLocalIfDevelopment(builder.Environment.ContentRootPath);
+    builder.Configuration.AddJsonFile(
+        $"appsettings.{builder.Environment.EnvironmentName}.local.json",
+        optional: true,
+        reloadOnChange: true);
+    builder.Configuration.AddEnvironmentVariables();
+}
 
 // Respect PORT env var on cloud hosts (Render, Cloud Run, Railway)
 var port = Environment.GetEnvironmentVariable("PORT");
