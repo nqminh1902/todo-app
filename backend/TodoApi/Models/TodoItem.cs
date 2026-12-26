@@ -28,4 +28,5 @@ public class TodoItem
     public DateTimeOffset UpdatedAt { get; set; } = DateTimeOffset.UtcNow;
 
     public User User { get; set; } = null!;
+    public ICollection<TodoReminder> Reminders { get; set; } = [];
 }
