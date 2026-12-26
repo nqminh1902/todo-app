@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.development
 *.local
 appsettings.Development.local.json
 appsettings.Production.local.json

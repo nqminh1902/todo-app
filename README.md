@@ -9,18 +9,24 @@ todo-app/
 ├── backend/
 │   ├── TodoApp.slnx
 │   ├── TodoApi/                 # ASP.NET Core (.NET 10) Web API + EF Core + JWT
+│   │   ├── Configuration/       # DotEnvLoader (đọc .env local khi Development)
 │   │   ├── Controllers/         # AuthController, TodosController
 │   │   ├── Data/                # AppDbContext & AppDbContextFactory
 │   │   ├── DTOs/                # Request/Response records & validation
 │   │   ├── Migrations/          # EF Core InitialCreate migration (PostgreSQL)
 │   │   ├── Models/              # User, TodoItem
 │   │   ├── Services/            # AuthService, TodoService, JwtTokenService
+│   │   ├── .env.example         # Mẫu biến môi trường chạy riêng Backend
 │   │   └── Dockerfile           # Multi-stage build, chạy bằng non-root user
 │   └── TodoApi.Tests/           # xUnit integration tests (Auth, CRUD, Ownership)
 ├── frontend/                    # Vue 3 + Vite + TypeScript + Pinia + Tailwind v4
+│   ├── .env.development         # Cấu hình localhost mặc định (đã commit an toàn)
+│   ├── .env.example             # Mẫu biến môi trường FE (local & production)
+│   ├── Dockerfile               # Build SPA + Nginx reverse proxy /api cho Docker Desktop
+│   ├── nginx.conf               # SPA fallback + proxy /api sang backend
 │   ├── wrangler.jsonc           # Cấu hình Cloudflare Workers Static Assets (SPA routing)
 │   └── vercel.json              # SPA rewrite cho Vercel
-├── docker-compose.yml           # Chạy Postgres 16 + Backend container ở local
+├── docker-compose.yml           # Chạy trọn bộ Postgres 16 + Backend + Frontend trên Docker Desktop
 ├── .env.example                 # Mẫu biến môi trường (KHÔNG commit .env thật)
 ├── SPEC.md
 └── PLAN.md
@@ -30,31 +36,45 @@ todo-app/
 
 ## 1. Chạy local (máy tính cá nhân)
 
-### Cách A: Dùng Docker Compose cho Postgres + Backend
-```bash
-# 1. Chạy PostgreSQL + ASP.NET Core API tại http://localhost:5080
-docker compose up --build
+Các file cấu hình localhost mặc định đã được commit sẵn (không chứa mật khẩu thật), nên sau khi `git clone` bạn có thể chọn **1 trong 3 cách** dưới đây để chạy ngay:
 
-# 2. Mở terminal khác để chạy Frontend Vue 3 tại http://localhost:5173
+### Cách 1: Chạy trọn bộ trên Docker Desktop *(nhanh nhất, không cần cài .NET hay Node)*
+Mở **Docker Desktop**, rồi chạy ở thư mục gốc `todo-app/`:
+```bash
+docker compose up --build
+```
+- **Frontend:** `http://localhost:5173` *(Nginx tự proxy `/api` sang backend container)*
+- **Backend API:** `http://localhost:5080/health` và `http://localhost:5080/health/ready`
+- **PostgreSQL:** `localhost:5432` (DB `todoapp`, user/pass `postgres`/`postgres`)
+- Muốn tắt: nhấn `Ctrl + C` hoặc chạy `docker compose down`.
+- Muốn đổi port (nếu máy bị trùng port `5432`, `5080`, `5173`): copy `.env.example` thành `.env` rồi sửa `POSTGRES_PORT`, `BACKEND_PORT`, `FRONTEND_PORT`.
+
+### Cách 2: Chạy riêng Backend (`dotnet run`)
+Backend tự đọc cấu hình localhost trong `backend/TodoApi/appsettings.Development.json` (chạy cổng `5080`, tự chạy migration vào PostgreSQL local):
+```bash
+# 1. Bật riêng PostgreSQL bằng Docker Desktop (hoặc dùng Postgres cài sẵn trên máy)
+docker compose up -d postgres
+
+# 2. Chạy ASP.NET Core Web API tại http://localhost:5080
+cd backend/TodoApi
+dotnet run
+```
+> Nếu muốn ghi đè biến môi trường riêng trên máy (ví dụ đổi connection string) mà không sửa file Git: copy `backend/TodoApi/.env.example` → `backend/TodoApi/.env` (đã có sẵn trong `.gitignore`).
+
+### Cách 3: Chạy riêng Frontend (`npm run dev`)
+Frontend tự đọc `frontend/.env.development` (mặc định dùng Vite proxy chuyển `/api` sang `http://localhost:5080`, không gặp lỗi CORS):
+```bash
 cd frontend
 npm install
 npm run dev
 ```
-> Kiểm tra API sống: mở `http://localhost:5080/health` (trả về `{"status":"ok",...}`).
-
-### Cách B: Chạy Backend trực tiếp bằng `dotnet`
-```bash
-# Chỉ bật Postgres bằng Docker
-docker compose up -d postgres
-
-# Chạy Backend (tự áp dụng migration khi ASPNETCORE_ENVIRONMENT=Development)
-cd backend/TodoApi
-dotnet run
-
-# Terminal khác: chạy Frontend
-cd frontend
-npm install && npm run dev
-```
+Mở `http://localhost:5173`.
+- **Chỉ chạy FE local + gọi Backend đang chạy Docker:** chạy `docker compose up -d postgres backend` rồi chạy `npm run dev`.
+- **Chỉ chạy FE local + gọi Backend đã deploy online:** tạo file `frontend/.env.development.local` (không bị commit lên Git) với nội dung:
+  ```dotenv
+  VITE_API_BASE_URL=https://todoapi.nqminhvibecode.click
+  ```
+  *(Lưu ý: Backend phải cho phép `http://localhost:5173` trong `Cors__AllowedOrigins`, hoặc dùng proxy bằng cách để trống `VITE_API_BASE_URL=` và đặt `VITE_PROXY_TARGET=https://todoapi.nqminhvibecode.click`.)*
 
 ---
 

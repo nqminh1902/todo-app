@@ -3,6 +3,8 @@ obj/
 *.user
 *.suo
 .vs/
+.env
+.env.*
 appsettings.Development.json
 appsettings.*.local.json
 Dockerfile*

@@ -32,5 +32,5 @@ File này được các AI coding agent (Antigravity, Cursor, Codex, Claude Code
 - **Backend:** ASP.NET Core (.NET 10) Web API + EF Core (`Npgsql`) + JWT Auth (`backend/`)
 - **Database:** PostgreSQL — local qua Docker Compose, production trên **Neon PostgreSQL (Free Tier)**
 - **Deploy target:** FE trên Cloudflare Pages / Vercel; BE (Docker) trên Render (hoặc Cloud Run)
-- **Lệnh chạy local:** *(cập nhật sau khi scaffold `backend/` & `frontend/`)*
-- **Lệnh build / test:** `dotnet test` (backend), `npm run build` / `npm run type-check` (frontend)
+- **Lệnh chạy local:** `docker compose up --build` (trọn bộ Docker Desktop), hoặc `docker compose up -d postgres` + `dotnet run --project backend/TodoApi` (BE) / `npm --prefix frontend run dev` (FE)
+- **Lệnh build / test:** `dotnet test backend/TodoApp.slnx` (backend), `npm --prefix frontend run build` (frontend)
