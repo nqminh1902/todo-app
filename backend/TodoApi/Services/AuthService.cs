@@ -24,6 +24,10 @@ public interface IAuthService
 
 public class AuthService(AppDbContext db, IJwtTokenService jwtTokenService) : IAuthService
 {
+    // 10 is the OWASP minimum for bcrypt. Each +1 doubles CPU time, which costs seconds per login
+    // on a 0.1 CPU free instance. Raise it when running on a bigger instance: hashes migrate on login.
+    public const int PasswordWorkFactor = 10;
+
     public async Task<AuthResult<AuthResponse>> RegisterAsync(RegisterRequest request, CancellationToken ct = default)
     {
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
@@ -40,7 +44,7 @@ public class AuthService(AppDbContext db, IJwtTokenService jwtTokenService) : IA
             Id = Guid.NewGuid(),
             Email = normalizedEmail,
             FullName = fullName,
-            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password, workFactor: 11),
+            PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password, workFactor: PasswordWorkFactor),
             CreatedAt = DateTimeOffset.UtcNow
         };
 
@@ -56,12 +60,17 @@ public class AuthService(AppDbContext db, IJwtTokenService jwtTokenService) : IA
     {
         var normalizedEmail = request.Email.Trim().ToLowerInvariant();
 
-        var user = await db.Users.AsNoTracking()
-            .FirstOrDefaultAsync(u => u.Email == normalizedEmail, ct);
+        var user = await db.Users.FirstOrDefaultAsync(u => u.Email == normalizedEmail, ct);
 
         if (user is null || !BCrypt.Net.BCrypt.Verify(request.Password, user.PasswordHash))
         {
             return new(AuthResultStatus.InvalidCredentials, ErrorMessage: "Email hoặc mật khẩu không đúng.");
+        }
+
+        if (int.Parse(BCrypt.Net.BCrypt.InterrogateHash(user.PasswordHash).WorkFactor) != PasswordWorkFactor)
+        {
+            user.PasswordHash = BCrypt.Net.BCrypt.HashPassword(request.Password, workFactor: PasswordWorkFactor);
+            await db.SaveChangesAsync(ct);
         }
 
         var (token, expiresAt) = jwtTokenService.CreateToken(user);

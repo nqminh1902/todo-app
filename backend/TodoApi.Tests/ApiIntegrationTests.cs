@@ -1,7 +1,11 @@
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using TodoApi.Data;
 using TodoApi.DTOs;
+using TodoApi.Services;
 
 namespace TodoApi.Tests;
 
@@ -31,6 +35,41 @@ public class ApiIntegrationTests
 
         var res = await client.GetAsync("/health");
         Assert.Equal(HttpStatusCode.OK, res.StatusCode);
+    }
+
+    [Fact]
+    public async Task Auth_Login_MigratesHashWithOutdatedWorkFactor_OnlyOnCorrectPassword()
+    {
+        using var factory = new TodoApiFactory();
+        const string email = "legacy@example.com";
+        const string password = "StrongPass123!";
+        await CreateAuthenticatedClientAsync(factory, email, password: password);
+
+        var legacyHash = BCrypt.Net.BCrypt.HashPassword(password, workFactor: 11);
+        using (var scope = factory.Services.CreateScope())
+        {
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            (await db.Users.SingleAsync()).PasswordHash = legacyHash;
+            await db.SaveChangesAsync();
+        }
+
+        async Task<string> StoredHashAsync()
+        {
+            using var scope = factory.Services.CreateScope();
+            return (await scope.ServiceProvider.GetRequiredService<AppDbContext>().Users.SingleAsync()).PasswordHash;
+        }
+
+        var client = factory.CreateClient();
+        var bad = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, "WrongPassword"));
+        Assert.Equal(HttpStatusCode.Unauthorized, bad.StatusCode);
+        Assert.Equal(legacyHash, await StoredHashAsync());
+
+        var ok = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, password));
+        Assert.Equal(HttpStatusCode.OK, ok.StatusCode);
+        Assert.StartsWith($"$2a${AuthService.PasswordWorkFactor}$", await StoredHashAsync());
+
+        var again = await client.PostAsJsonAsync("/api/auth/login", new LoginRequest(email, password));
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
     }
 
     [Fact]

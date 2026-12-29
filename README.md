@@ -160,7 +160,7 @@ Quay lại **Render → Environment Variables**, sửa:
 ---
 
 ## 4. Điểm bảo mật đã tích hợp sẵn
-- Mật khẩu băm bằng **BCrypt** (`workFactor: 11`), không lưu plaintext.
+- Mật khẩu băm bằng **BCrypt** (`workFactor: 10`, tự chuyển hash cũ khi đăng nhập), không lưu plaintext.
 - Email tự động chuẩn hóa chữ thường (`Trim().ToLowerInvariant()`), chặn trùng lặp (`409 Conflict`).
 - Todo, lịch nhắc và thông báo luôn lọc theo `UserId` lấy từ **JWT Claims** (User A không thể xem/sửa/xóa dữ liệu của User B — đã có test tự động kiểm chứng).
 - Endpoint Cron `/api/internal/notifications/dispatch` bảo vệ bằng header `X-Cron-Secret` so sánh hằng thời gian (`CryptographicOperations.FixedTimeEquals`), tự trả `503` nếu chưa cấu hình secret.
