@@ -52,6 +52,11 @@ async function parseErrorMessage(response: Response): Promise<string> {
   return `Yêu cầu thất bại (mã lỗi ${response.status}).`
 }
 
+/** Wakes a sleeping free-tier backend while the user is still typing. Failures are irrelevant. */
+export function wakeBackend(): void {
+  void fetch(`${API_BASE_URL}/health`).catch(() => {})
+}
+
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const { skipAuth = false, headers: customHeaders, ...rest } = options
   const headers = new Headers(customHeaders)

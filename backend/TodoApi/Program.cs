@@ -90,7 +90,9 @@ builder.Services.AddCors(options =>
         {
             policy.WithOrigins(allowedOrigins)
                   .AllowAnyHeader()
-                  .AllowAnyMethod();
+                  .AllowAnyMethod()
+                  // Without this browsers re-send a preflight round trip every few seconds
+                  .SetPreflightMaxAge(TimeSpan.FromHours(2));
         }
     });
 });

@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { ref } from 'vue'
+import { onMounted, ref } from 'vue'
 import { RouterLink, useRouter } from 'vue-router'
 import { CheckSquare } from 'lucide-vue-next'
+import { wakeBackend } from '../api/client'
 import { useAuthStore } from '../stores/auth'
 
 const router = useRouter()
@@ -12,6 +13,8 @@ const email = ref('')
 const password = ref('')
 const confirmPassword = ref('')
 const error = ref<string | null>(null)
+
+onMounted(wakeBackend)
 
 async function handleSubmit() {
   error.value = null
